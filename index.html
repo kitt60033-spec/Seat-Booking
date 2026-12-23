@@ -1,0 +1,195 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+<title>Mess Seat Booking</title>
+<meta name="claude:search" content="A college mess lunch seat booking site in yellow and white. Students set up a profile, choose one seat on the hall plan like in a theatre, and day-scholars go through a demo pre-payment.">
+<style>
+:root{--y:#ffd21f;--p:#fff6cc;--w:#fff;--ink:#2b2400;--g:#d8d4c4;box-sizing:border-box;color-scheme:light;padding:env(safe-area-inset-top,0) 0 env(safe-area-inset-bottom,0)}
+*{box-sizing:border-box}
+body{margin:0;background:var(--w);color:var(--ink);font:16px/1.45 system-ui,sans-serif}
+header{background:var(--y);padding:18px 16px}
+h1,h2,p{margin:0 0 8px}h1{font-size:1.7rem}h2{font-size:1.15rem}
+main{max-width:640px;margin:auto;padding:12px 12px 140px}
+.row{display:flex;gap:8px;flex-wrap:wrap;margin:8px 0}
+button,input{font:inherit;color:inherit;border:2px solid var(--y);border-radius:8px;background:var(--w);padding:8px 12px}
+button{cursor:pointer}button[aria-pressed=true]{background:var(--y);font-weight:700}
+button:focus-visible,input:focus-visible{outline:3px solid var(--ink)}
+button:disabled{cursor:default;opacity:.5}
+.counter{background:var(--ink);color:var(--w);text-align:center;border-radius:6px;padding:5px;font-size:.8rem}
+.two{display:grid;grid-template-columns:1fr 28px 1fr;gap:6px;margin:6px 0}
+#h1,#h2{grid-template-columns:1fr 28px 1fr 30px}.c5{writing-mode:vertical-rl;padding:5px 2px}
+.aisle{grid-column:2;background:var(--p);writing-mode:vertical-rl;text-align:center;font-size:.75rem}
+.zone{display:grid;grid-template-columns:repeat(3,1fr);gap:5px;align-content:start}
+.zone b{grid-column:1/-1;font-size:.85rem}
+.t{padding:7px 0;font-size:.75rem;line-height:1.2;background:var(--p)}
+.t.full{background:var(--g);border-color:var(--g)}.t.has{background:var(--y)}
+#table{background:var(--p);border-radius:12px;padding:12px;margin:14px 0}
+.side{display:grid;grid-template-columns:repeat(8,1fr);gap:4px}
+.seat{padding:0;height:42px;border-radius:10px 10px 4px 4px;font-size:.85rem}
+.seat.taken{background:var(--g);border-color:var(--g)}
+.seat.mine{background:var(--ink);color:var(--y);border-color:var(--ink)}
+.top{background:var(--w);text-align:center;border:2px solid var(--y);margin:6px 0;padding:8px;font-size:.85rem}
+footer{position:fixed;bottom:0;left:0;right:0;background:var(--w);border-top:4px solid var(--y);padding:10px 12px calc(10px + env(safe-area-inset-bottom,0px))}
+select{font:inherit;border:2px solid var(--y);border-radius:8px;padding:8px;background:var(--w)}
+label{display:grid;gap:4px;margin:10px 0}[hidden]{display:none!important}
+footer .row{max-width:620px;margin:4px auto}footer input{flex:1;min-width:130px}
+#msg{max-width:620px;margin:auto;font-size:.9rem}
+</style>
+</head>
+<body>
+<header><h1>Book your mess seat</h1><p>Lunch only. Tap a table and choose one seat.</p><div class="row"><button id="tabBook">Book lunch</button><button id="tabProf">My profile</button></div></header>
+<main>
+<section id="profile" hidden><h2>My profile</h2>
+<label>Name<input id="name" maxlength="40"></label>
+<label>Application number (teachers: staff number)<input id="app" maxlength="20"></label>
+<label>Block (teachers: pick the block whose slot you eat in)<select id="block"><option value="">Choose your block</option><option value="cs">FET Block (CSE, AIML &amp; Allied)</option><option value="core">Core Block (Mechanical, Electrical, Civil)</option></select></label>
+<label>I am a<select id="type"><option value="">Choose one</option><option value="hosteller">Hosteller</option><option value="day">Day-scholar</option><option value="teacher">Teacher</option></select></label>
+<label>Nationality<select id="nat"><option value="">Choose one</option><option value="indian">Indian</option><option value="intl">International</option></select></label>
+<button id="save" aria-pressed="true">Save profile</button><p id="saved" role="status"></p></section>
+<div id="booking">
+<p id="who"></p>
+<div class="row" id="days"></div>
+<p id="status" role="status">Connecting to live bookings…</p>
+<section id="mine"></section>
+<div class="row"><div class="counter" style="flex:1">Counter 1, Indian hostellers</div><div class="counter" style="flex:1">Counter 2, Indian hostellers</div></div>
+<div class="two" id="h1"></div>
+<p style="text-align:center;font-size:.8rem;margin:10px">Entry / exit on both sides</p>
+<div class="two" id="h2"></div>
+<div class="row"><div class="counter" style="flex:1">Counter 3, teachers</div><div class="counter" style="flex:1">Counter 4, international</div></div>
+<section id="table" hidden></section>
+<p style="font-size:.85rem">Follow the one-way aisle and leave past the trash stations. Teachers use Counter 3, 12:00–1:30.</p>
+</div>
+</main>
+<footer>
+<div id="msg" role="status">No seats selected.</div>
+<div class="row"><select id="method" aria-label="Payment method" hidden><option>UPI</option><option>Debit or credit card</option><option>Net banking</option></select><button id="book" aria-pressed="true" disabled>Book seats</button></div>
+</footer>
+<script>
+const $=id=>document.getElementById(id);
+const el=(tag,text,cls,fn)=>{const e=document.createElement(tag);e.textContent=text||'';if(cls)e.className=cls;if(fn)e.onclick=fn;return e};
+const PRICE=60;
+const SLOTS={cs:['FET Block, slot 1: lunch 12:00–12:40, enter 12:00–12:15',12.25],core:['Core Block, slot 2: lunch 12:40–1:30, enter 12:40–12:55',12+55/60]};
+const counterFor=()=>prof.nat==='intl'&&prof.type!=='teacher'?4:prof.type==='teacher'?3:prof.type==='day'?5:0;
+const iso=n=>{const d=new Date();d.setDate(d.getDate()+n);return [d.getFullYear(),d.getMonth()+1,d.getDate()].map(x=>String(x).padStart(2,'0')).join('-')};
+const hour=new Date().getHours()+new Date().getMinutes()/60;
+let day=hour<12+55/60?0:1,prof={},view='book';
+let db=null,me=null,taken={},picks=new Set(),open=null,stop=null,ready=false,busy=false;
+const complete=()=>prof.name&&prof.app&&SLOTS[prof.block]&&prof.type&&prof.nat;
+const closed=()=>day===0&&hour>=(SLOTS[prof.block]?SLOTS[prof.block][1]:12+55/60);
+const slot=()=>'lunch-'+iso(day)+'-'+(prof.block||'cs');
+const mine=()=>Object.keys(taken).filter(k=>taken[k].owner===me);
+const say=t=>$('msg').textContent=t;
+
+function draw(){
+  $('profile').hidden=view!=='profile';$('booking').hidden=view!=='book';document.querySelector('footer').hidden=view!=='book';
+  $('tabBook').setAttribute('aria-pressed',view==='book');$('tabProf').setAttribute('aria-pressed',view==='profile');
+  $('days').replaceChildren(...['Today','Tomorrow'].map((n,i)=>{const b=el('button',n,'',()=>change(i));b.setAttribute('aria-pressed',day===i);return b}));
+  $('who').textContent=complete()?prof.name+', '+(prof.type==='day'?'day-scholar':prof.type)+'. '+SLOTS[prof.block][0]+(closed()?'. Booking for today has closed, so choose tomorrow.':'.'):'Fill in My profile before booking.';
+  [['h1','A','B'],['h2','C','D']].forEach(([id,l,r])=>$(id).replaceChildren(zone(l),el('div','One-way aisle','aisle'),zone(r)));
+  $('h1').append(el('div','Counter 5, day-scholars','counter c5'));
+  drawTable();drawMine();
+  const n=picks.size;
+  const pay=prof.type==='day';
+  $('method').hidden=!pay;
+  $('book').textContent=pay?(n?'Pay ₹'+n*PRICE+' and book (demo)':'Pay and book (demo)'):(n?'Book '+n+(n>1?' seats':' seat'):'Book seat');
+  $('book').disabled=!n||!ready||busy||!complete()||closed();
+}
+const staff=k=>/^C([7-9]|1[0-5])-/.test(k);
+const locked=k=>prof.type!=='teacher'?staff(k):!staff(k)&&Object.keys(taken).filter(staff).length<144;
+function zone(z){
+  const d=el('div','','zone');d.append(el('b','Block '+z));
+  for(let t=1;t<=15;t++){
+    const id=z+t,free=16-Object.keys(taken).filter(k=>k.split('-')[0]===id).length;
+    const has=[...picks].some(k=>k.startsWith(id+'-'));
+    const b=el('button',id+'\n'+(locked(id+'-')?(prof.type==='teacher'?'Closed':'Staff'):free?free+' free':'Full'),'t'+(free?'':' full')+(has||open===id?' has':''),()=>{open=id;draw();$('table').scrollIntoView({behavior:'smooth',block:'center'})});
+    b.style.whiteSpace='pre-line';d.append(b);
+  }
+  return d;
+}
+function drawTable(){
+  const box=$('table');box.hidden=!open;if(!open)return;
+  const side=from=>{const d=el('div','','side');for(let s=from;s<from+8;s++){
+    const k=open+'-'+s,own=taken[k]&&taken[k].owner===me;
+    const b=el('button',String(s),'seat'+(own?' mine':taken[k]?' taken':''),()=>{
+      if(picks.has(k))picks.delete(k);
+      else if(mine().length)return say('You already have a seat. Cancel it to choose another.');
+      else{picks.clear();picks.add(k)}
+      say(picks.size?'Selected: '+[...picks].join(', '):'No seats selected.');draw()});
+    b.disabled=!!taken[k]||!ready||locked(k);b.setAttribute('aria-pressed',picks.has(k));
+    b.setAttribute('aria-label','Seat '+k+(own?', yours':taken[k]?', booked':''));d.append(b)}return d};
+  box.replaceChildren(el('h2','Table '+open),side(1),el('div','Table','top'),side(9),el('p','White is free, yellow is selected, grey is booked, dark is yours. C7 to C15 are for teachers, who can book elsewhere only when these are full.'));
+}
+function drawMine(){
+  const list=mine();
+  $('mine').replaceChildren(...(list.length?[el('h2','Your lunch seat'),el('h2','Food: Counter '+taken[list[0]].counter)]:[]),...list.map(k=>{
+    const r=el('div','','row');r.append(el('b',k+(taken[k].token?', paid (demo), token '+taken[k].token:'')),el('button','Cancel seat '+k,'',async()=>{
+      try{if(db)await db.collection(slot()).doc(k).delete();else delete taken[k];say('Cancelled '+k+'.')}
+      catch(e){say('Could not cancel. Please try again.')}draw()}));return r}));
+}
+function change(d){day=d;picks.clear();say('No seats selected.');listen()}
+function listen(){
+  if(stop)stop();taken={};
+  if(db){ready=false;stop=db.collection(slot()).onSnapshot(q=>{
+    taken={};q.docs.forEach(x=>taken[x.id]=x.data());
+    if(!q.metadata.fromCache){ready=true;$('status').textContent='Live bookings are up to date.'}
+    picks.forEach(k=>{if(taken[k]){picks.delete(k);if(!busy)say(k+' was just booked. Choose another seat.')}});
+    draw()},()=>{ready=false;$('status').textContent='Live bookings are unavailable. Reopen the page to try again.';draw()})}
+  draw();
+}
+let turn=0;
+async function allocate(){
+  const held=mine();if(held.length&&taken[held[0]].counter)return taken[held[0]].counter;
+  if(counterFor())return counterFor();
+  if(!db)return 1+turn++%2;
+  const t=db.collection('turns').doc(slot());
+  for(let i=0;i<12;i++){
+    if((await t.acquire({holder:me,ttlMs:1000})).acquired){
+      const n=(await t.get()).data()?.n||0;await t.set({n:n+1});return 1+n%2}
+    await new Promise(f=>setTimeout(f,400+Math.random()*300));
+  }
+  throw 0;
+}
+$('book').onclick=async()=>{
+  if(!complete()||closed())return;
+  busy=true;draw();
+  const path=slot(),done=[],lost=[];
+  let counter;
+  try{counter=await allocate()}catch(e){busy=false;draw();return say('Could not assign a counter. Please try again.')}
+  for(const k of [...picks]){
+    const data={owner:me,app:prof.app,block:prof.block,counter};
+    if(prof.type==='day')Object.assign(data,{paid:'demo',method:$('method').value,token:Math.random().toString(36).slice(2,8).toUpperCase()});
+    try{
+      if(!db){taken[k]=data;done.push(k);continue}
+      const ref=db.collection(path).doc(k);
+      const lease=await ref.acquire({holder:me,ttlMs:5000});
+      if(lease.acquired&&!(await ref.get()).data()?.owner){await ref.set(data);done.push(k)}else lost.push(k);
+    }catch(e){lost.push(k)}
+  }
+  picks.clear();busy=false;
+  say((done.length?'Booked '+done.join(', ')+'. Go to Counter '+counter+'. ':'')+(lost.length?'Could not book '+lost.join(', ')+'. It may be taken, or you may only have view access.':''));
+  draw();
+};
+const fill=()=>['name','app','block','type','nat'].forEach(f=>$(f).value=prof[f]||'');
+const go=v=>{location.hash=v;view=v;draw()};
+$('tabBook').onclick=()=>go('book');$('tabProf').onclick=()=>go('profile');
+onhashchange=()=>{view=location.hash==='#profile'?'profile':'book';draw()};
+const ref=()=>db.doc('data/users/'+me+'/profile');
+$('save').onclick=async()=>{
+  const next={};['name','app','block','type','nat'].forEach(f=>next[f]=$(f).value.trim());
+  if(!next.name||!next.app||!next.block||!next.type||!next.nat)return $('saved').textContent='Fill in all five fields.';
+  try{if(db)await ref().set(next);else try{localStorage.setItem('prof',JSON.stringify(next))}catch(e){}
+    prof=next;picks.clear();$('saved').textContent='Profile saved.';listen()}
+  catch(e){$('saved').textContent='Could not save. You may only have view access.'}
+};
+(async()=>{
+  view=location.hash==='#profile'?'profile':'book';draw();
+  const c=window.claude;
+  if(c){const user=await c.use('user');me=user&&await user.id();db=me?await c.use('db'):null}
+  if(db){try{prof={...(await ref().get()).data()}}catch(e){}fill();if(!complete())view='profile';listen()}
+  else{try{prof=JSON.parse(localStorage.getItem('prof'))||{}}catch(e){}fill();if(!complete())view='profile';me='preview';ready=true;$('status').textContent='Preview mode: bookings stay on this screen only and are not shared. Sign in to book for real.';draw()}
+})();
+</script>
+</body>
+</html>
